@@ -2,20 +2,22 @@
 // SERVICE WORKER - PORTARIAPRO
 // ============================================================
 
-const CACHE_NAME = 'portariapro-v1';
-const OFFLINE_URL = '/controle-acesso/index.html';
+const CACHE_NAME = 'portariapro-v2';
+const OFFLINE_URL = '/index.html';
 
 // Arquivos que serão cacheados na instalação - caminhos absolutos
 const FILES_TO_CACHE = [
-  '/controle-acesso/',
-  '/controle-acesso/index.html',
-  '/controle-acesso/manifest.json',
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap',
-  'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
-  'https://unpkg.com/@zxing/library@latest/umd/index.min.js',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js'
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/icons/icon-144x144.png',
+  '/icons/icon-192x192.png',
+  '/icons/icon-512x512.png',
+  '/js/core.js',
+  '/js/access.js',
+  '/js/reports-users.js',
+  '/js/dashboard.js',
+  '/js/master.js'
 ];
 
 // ============================================================

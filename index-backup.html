@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="PortariaPro">
 <meta name="theme-color" content="#060D10">
 <title>PortariaPro - Controle de Acesso</title>
-<link rel="manifest" href="/controle-acesso/manifest.json">
-<link rel="apple-touch-icon" href="/controle-acesso/icons/icon-192x192.png">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icons/icon-180x180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -1532,7 +1532,7 @@ const APP_VERSION = '3.2.0';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('/controle-acesso/sw.js', { scope: '/controle-acesso/' })
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then(r => setInterval(() => r.update(), 60000))
       .catch(err => console.log('SW error:', err));
   });
@@ -1797,79 +1797,6 @@ function initSupabase() {
     return true;
   } catch (e) {
     console.error('❌ Erro ao conectar ao Supabase:', e);
-    return false;
-  }
-}
-
-// ============================================================
-// CRIAÇÃO DO USUÁRIO ADMINISTRADOR
-// ============================================================
-async function criarUsuarioAdministrador() {
-  try {
-    console.log('👑 Verificando usuário administrador...');
-    
-    const { data: loginData, error: loginError } = await supa.auth.signInWithPassword({
-      email: 'portariapro@proton.me',
-      password: 'Admin@2024'
-    });
-
-    if (!loginError && loginData?.user) {
-      console.log('✅ Usuário administrador já existe e está logado');
-      return true;
-    }
-
-    console.log('👑 Criando usuário administrador...');
-    const { data: authData, error: authError } = await supa.auth.signUp({
-      email: 'portariapro@proton.me',
-      password: 'Admin@2024',
-      options: {
-        data: {
-          nome: 'Administrador',
-          tipo: 'administrador'
-        }
-      }
-    });
-
-    if (authError) {
-      if (authError.message.includes('already registered')) {
-        console.log('⚠️ Usuário já registrado');
-        const { data: retryLogin, error: retryError } = await supa.auth.signInWithPassword({
-          email: 'portariapro@proton.me',
-          password: 'Admin@2024'
-        });
-        if (!retryError && retryLogin?.user) {
-          console.log('✅ Login com administrador bem sucedido!');
-          return true;
-        }
-        return true;
-      }
-      throw new Error(authError.message);
-    }
-
-    if (!authData || !authData.user) {
-      throw new Error('Falha ao criar usuário administrador');
-    }
-
-    try {
-      await supa.from('portarias').insert({
-        id: authData.user.id,
-        nome: 'Sistema Administrador',
-        email: 'portariapro@proton.me',
-        tipo: 'administrador',
-        plano: 'enterprise',
-        codigo: 'ADMIN_' + Math.random().toString(36).substring(2, 8).toUpperCase()
-      });
-    } catch (e) {
-      console.log('⚠️ Erro ao criar portaria administrador:', e.message);
-    }
-
-    console.log('✅ Usuário administrador criado com sucesso!');
-    console.log('📧 Email: portariapro@proton.me');
-    console.log('🔑 Senha: Admin@2024');
-    return true;
-
-  } catch (e) {
-    console.error('❌ Erro ao criar usuário administrador:', e);
     return false;
   }
 }

@@ -2,7 +2,12 @@
 // ============================================================
 async function carregarTodosMotoristas() {
   try {
-    const { data, error } = await supa.from('motoristas').select('*').order('nome');
+    let query = supa.from('motoristas').select('*').order('nome');
+    const clienteId = getClienteId();
+    if (clienteId) query = query.eq('portaria_id', clienteId);
+    const unidadeId = getUnidadeAtivaId();
+    if (!isAdministrador() && unidadeId) query = query.eq('unidade_id', unidadeId);
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     allMotoristas = data || [];
     currentPage = 0;
@@ -20,9 +25,10 @@ function driverCardHTML(m) {
   const placaQR = (m.placa || '').replace(/'/g, "\\'").replace(/</g, '');
   const empresaQR = (m.empresa || '').replace(/'/g, "\\'").replace(/</g, '');
   const whatsQR = (m.whatsapp || '').replace(/'/g, "\\'").replace(/</g, '');
+  const fotoUrl = Utils.safeImageUrl(m.foto_url);
   return `
     <div class="driver-item" onclick="openDetail('${m.id}')">
-      <div class="avatar">${m.foto_url ? `<img class="detail-photo" src="${Utils.escapeHtml(m.foto_url)}">` : Utils.initials(m.nome)}</div>
+      <div class="avatar">${fotoUrl ? `<img class="detail-photo" src="${fotoUrl}" alt="">` : Utils.escapeHtml(Utils.initials(m.nome))}</div>
       <div class="driver-info">
         <div class="driver-name">${nomeSeguro}</div>
         <div class="driver-sub">${placaSeguro} · ${empresaSeguro}</div>
@@ -280,13 +286,17 @@ async function processQR(id) {
   const portaria = getPortaria();
   if (!portaria) { div.innerHTML = '<div class="result-box fail"><h3>Sessão expirada</h3></div>'; return; }
   try {
-    const { data: m, error } = await supa.from('motoristas').select('*').eq('id', id).maybeSingle();
+    let motoristaQuery = supa.from('motoristas').select('*').eq('id', id);
+    const clienteId = getClienteId();
+    if (clienteId) motoristaQuery = motoristaQuery.eq('portaria_id', clienteId);
+    const { data: m, error } = await motoristaQuery.maybeSingle();
     const dt = Utils.now();
-    const foto = (m && m.foto_url) ? `<img class="result-photo" src="${m.foto_url}">` : '';
+    const fotoUrl = m ? Utils.safeImageUrl(m.foto_url) : '';
+    const foto = fotoUrl ? `<img class="result-photo" src="${fotoUrl}" alt="">` : '';
     if (error || !m) {
       div.innerHTML = `<div class="result-box fail"><svg viewBox="0 0 24 24" style="stroke:var(--red);fill:none;stroke-width:2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><h3 style="color:var(--red)">QR Code inválido</h3></div>`;
       playSom('negado');
-      await supa.from('validacoes').insert({ motorista_id: null, motorista_nome: 'QR inválido', portaria_id: portaria.id, portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), ok: false, dt });
+      await supa.from('validacoes').insert({ motorista_id: null, motorista_nome: 'QR inválido', portaria_id: getClienteId(), portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), ok: false, dt });
       return;
     }
     
@@ -296,17 +306,17 @@ async function processQR(id) {
       const dataExpiracao = new Date(criadoEm);
       dataExpiracao.setDate(dataExpiracao.getDate() + diasValidade);
       if (new Date() > dataExpiracao) {
-        div.innerHTML = `<div class="result-box fail">${foto}<svg viewBox="0 0 24 24" style="stroke:var(--amber);fill:none;stroke-width:2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg><h3 style="color:var(--amber)">QR Code expirado</h3><p class="result-name">${m.nome}</p><p class="result-sub">Validade: ${diasValidade} dias</p></div>`;
+        div.innerHTML = `<div class="result-box fail">${foto}<svg viewBox="0 0 24 24" style="stroke:var(--amber);fill:none;stroke-width:2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg><h3 style="color:var(--amber)">QR Code expirado</h3><p class="result-name">${Utils.escapeHtml(m.nome)}</p><p class="result-sub">Validade: ${Number(diasValidade)} dias</p></div>`;
         playSom('negado');
-        await supa.from('validacoes').insert({ motorista_id: m.id, motorista_nome: m.nome, motorista_placa: m.placa||'', motorista_empresa: m.empresa||'', portaria_id: portaria.id, portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), ok: false, dt });
+        await supa.from('validacoes').insert({ motorista_id: m.id, motorista_nome: m.nome, motorista_placa: m.placa||'', motorista_empresa: m.empresa||'', portaria_id: getClienteId(), portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), ok: false, dt });
         return;
       }
     }
     
     if (m.status === 'bloqueado') {
-      div.innerHTML = `<div class="result-box fail">${foto}<svg viewBox="0 0 24 24" style="stroke:var(--red);fill:none;stroke-width:2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg><h3 style="color:var(--red)">Acesso negado</h3><p class="result-name">${m.nome}</p><p class="result-sub">Status: bloqueado</p></div>`;
+      div.innerHTML = `<div class="result-box fail">${foto}<svg viewBox="0 0 24 24" style="stroke:var(--red);fill:none;stroke-width:2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg><h3 style="color:var(--red)">Acesso negado</h3><p class="result-name">${Utils.escapeHtml(m.nome)}</p><p class="result-sub">Status: bloqueado</p></div>`;
       playSom('negado');
-      await supa.from('validacoes').insert({ motorista_id: m.id, motorista_nome: m.nome, motorista_placa: m.placa||'', motorista_empresa: m.empresa||'', portaria_id: portaria.id, portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), ok: false, dt });
+      await supa.from('validacoes').insert({ motorista_id: m.id, motorista_nome: m.nome, motorista_placa: m.placa||'', motorista_empresa: m.empresa||'', portaria_id: getClienteId(), portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), ok: false, dt });
       return;
     }
     pendingValidation = { motorista: m, portaria, ok: m.status === 'autorizado' };
@@ -316,8 +326,8 @@ async function processQR(id) {
       <div class="result-box ok">
         ${foto}
         <h3 style="color:${corStatus}">${m.status === 'autorizado' ? 'Motorista autorizado' : 'Status pendente'}</h3>
-        <p class="result-name">${m.nome}</p>
-        <p class="result-sub">${m.placa || '—'} · ${m.empresa || '—'}</p>
+        <p class="result-name">${Utils.escapeHtml(m.nome)}</p>
+        <p class="result-sub">${Utils.escapeHtml(m.placa || '—')} · ${Utils.escapeHtml(m.empresa || '—')}</p>
         <div class="dir-btns" id="dirBtnsContainer">
           <button class="dir-btn entrada" onclick="selecionarTipoRegistro('entrada')">↓ Entrada</button>
           <button class="dir-btn saida" onclick="selecionarTipoRegistro('saida')">↑ Saída</button>
@@ -376,18 +386,19 @@ async function registrarDirecao(tipo) {
   try {
     await supa.from('validacoes').insert({
       motorista_id: m.id, motorista_nome: m.nome, motorista_placa: m.placa||'', motorista_empresa: m.empresa||'',
-      portaria_id: portaria.id, portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), tipo, servico, empresa_servico: servicoEmpresa||null, ok, dt
+      portaria_id: getClienteId(), portaria_nome: portaria.nome, unidade_id: getUnidadeAtivaId(), tipo, servico, empresa_servico: servicoEmpresa||null, ok, dt
     });
     const corStatus = ok ? 'var(--green)' : 'var(--amber)';
-    const foto = m.foto_url ? `<img class="result-photo" src="${m.foto_url}">` : '';
+    const fotoUrl = Utils.safeImageUrl(m.foto_url);
+    const foto = fotoUrl ? `<img class="result-photo" src="${fotoUrl}" alt="">` : '';
     const servicoLabel = servico ? ` · ${servico.charAt(0).toUpperCase() + servico.slice(1)}` : '';
-    const empresaLabel = servicoEmpresa ? ` · ${servicoEmpresa}` : '';
+    const empresaLabel = servicoEmpresa ? ` · ${Utils.escapeHtml(servicoEmpresa)}` : '';
     document.getElementById('scanResult').innerHTML = `
       <div class="result-box ok">
         ${foto}
         <h3 style="color:${corStatus}">${tipo === 'entrada' ? 'Entrada registrada' : 'Saída registrada'}${servicoLabel}</h3>
-        <p class="result-name">${m.nome}</p>
-        <p class="result-sub">${m.placa||'—'} · ${m.empresa||'—'}${empresaLabel}</p>
+        <p class="result-name">${Utils.escapeHtml(m.nome)}</p>
+        <p class="result-sub">${Utils.escapeHtml(m.placa||'—')} · ${Utils.escapeHtml(m.empresa||'—')}${empresaLabel}</p>
       </div>`;
     pendingValidation = null;
     selectedServico = null;

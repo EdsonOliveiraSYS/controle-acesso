@@ -430,13 +430,13 @@ function renderizarListaPortariasMaster() {
     const roleLabel = Utils.getRoleLabel(p.tipo);
 
     return `
-      <div class="portaria-card" data-portaria-id="${p.id}">
+      <div class="portaria-card" data-portaria-id="${Utils.escapeHtml(p.id)}">
         <div class="info">
-          <div class="nome">🏢 ${p.nome}</div>
-          <div class="email">${p.email || 'Sem email'} · ${roleIcon} ${roleLabel}</div>
+          <div class="nome">🏢 ${Utils.escapeHtml(p.nome)}</div>
+          <div class="email">${Utils.escapeHtml(p.email || 'Sem email')} · ${roleIcon} ${Utils.escapeHtml(roleLabel)}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <span style="font-size:11px;color:#8BB4C4;">${plano?.nome || 'Sem plano'}</span>
+          <span style="font-size:11px;color:#8BB4C4;">${Utils.escapeHtml(plano?.nome || 'Sem plano')}</span>
           <span style="font-size:11px;color:#8BB4C4;">${valor}</span>
           <span style="font-size:11px;color:#8BB4C4;">📅 ${vencimento}</span>
           <span class="badge ${statusClass}">${statusLabel}</span>
@@ -556,11 +556,11 @@ function verDetalhesPortaria(portariaId) {
     <div class="modal-overlay">
       <div class="modal-content">
         <div class="handle"></div>
-        <h3>🏢 ${portaria.nome}</h3>
-        <p class="sub">${portaria.email || 'Sem email'} · ${roleIcon} ${roleLabel}</p>
+        <h3>🏢 ${Utils.escapeHtml(portaria.nome)}</h3>
+        <p class="sub">${Utils.escapeHtml(portaria.email || 'Sem email')} · ${roleIcon} ${Utils.escapeHtml(roleLabel)}</p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0;">
           <div style="background:var(--bg3);padding:12px;border-radius:8px;"><div style="font-size:10px;color:#8BB4C4;">Status</div><div style="font-weight:600;">${statusLabel}</div></div>
-          <div style="background:var(--bg3);padding:12px;border-radius:8px;"><div style="font-size:10px;color:#8BB4C4;">Plano</div><div style="font-weight:600;">${plano?.nome || '—'}</div></div>
+          <div style="background:var(--bg3);padding:12px;border-radius:8px;"><div style="font-size:10px;color:#8BB4C4;">Plano</div><div style="font-weight:600;">${Utils.escapeHtml(plano?.nome || '—')}</div></div>
           <div style="background:var(--bg3);padding:12px;border-radius:8px;"><div style="font-size:10px;color:#8BB4C4;">Vencimento</div><div style="font-weight:600;">${assinatura?.data_vencimento ? new Date(assinatura.data_vencimento).toLocaleDateString('pt-BR') : '—'}</div></div>
           <div style="background:var(--bg3);padding:12px;border-radius:8px;"><div style="font-size:10px;color:#8BB4C4;">Valor</div><div style="font-weight:600;">R$ ${(assinatura?.valor_mensal || 0).toFixed(2)}</div></div>
         </div>
@@ -591,7 +591,7 @@ function abrirGerenciarAssinatura(portariaId) {
       <div class="modal-content">
         <div class="handle"></div>
         <h3>💳 Gerenciar Assinatura</h3>
-        <p class="sub">${portaria.nome}</p>
+        <p class="sub">${Utils.escapeHtml(portaria.nome)}</p>
         
         <div class="field">
           <label>STATUS ATUAL</label>
@@ -604,8 +604,8 @@ function abrirGerenciarAssinatura(portariaId) {
           <label>PLANO</label>
           <select id="selectPlano">
             ${planosDisponiveis.map(p => `
-              <option value="${p.chave}" ${assinatura?.plano === p.chave ? 'selected' : ''}>
-                ${p.nome} - R$ ${p.valor_mensal.toFixed(2)}/mês (${p.max_operadores} operadores)
+              <option value="${Utils.escapeHtml(p.chave)}" ${assinatura?.plano === p.chave ? 'selected' : ''}>
+                ${Utils.escapeHtml(p.nome)} - R$ ${Number(p.valor_mensal).toFixed(2)}/mês (${Number(p.max_operadores)} operadores)
               </option>
             `).join('')}
             <option value="trial" ${assinatura?.plano === 'trial' ? 'selected' : ''}>Trial - R$ 0,00/mês</option>
@@ -839,12 +839,12 @@ function abrirEditarPortaria(portariaId) {
         
         <div class="field">
           <label>NOME *</label>
-          <input type="text" id="editPortariaNome" value="${portaria.nome}">
+          <input type="text" id="editPortariaNome" value="${Utils.escapeHtml(portaria.nome)}">
         </div>
 
         <div class="field">
           <label>EMAIL</label>
-          <input type="email" id="editPortariaEmail" value="${portaria.email || ''}">
+          <input type="email" id="editPortariaEmail" value="${Utils.escapeHtml(portaria.email || '')}">
         </div>
 
         <div class="field">
@@ -860,8 +860,8 @@ function abrirEditarPortaria(portariaId) {
           <label>PLANO</label>
           <select id="editPortariaPlano">
             ${planosDisponiveis.map(p => `
-              <option value="${p.chave}" ${assinatura?.plano === p.chave ? 'selected' : ''}>
-                ${p.nome} - R$ ${p.valor_mensal.toFixed(2)}/mês
+              <option value="${Utils.escapeHtml(p.chave)}" ${assinatura?.plano === p.chave ? 'selected' : ''}>
+                ${Utils.escapeHtml(p.nome)} - R$ ${Number(p.valor_mensal).toFixed(2)}/mês
               </option>
             `).join('')}
             <option value="trial" ${assinatura?.plano === 'trial' ? 'selected' : ''}>Trial - R$ 0,00/mês</option>
@@ -984,7 +984,7 @@ function openAdicionarPortariaModal() {
           <label>PLANO INICIAL</label>
           <select id="novaPortariaPlano">
             ${planosDisponiveis.map(p => `
-              <option value="${p.chave}">${p.nome} - R$ ${p.valor_mensal.toFixed(2)}/mês (${p.max_operadores} operadores)</option>
+              <option value="${Utils.escapeHtml(p.chave)}">${Utils.escapeHtml(p.nome)} - R$ ${Number(p.valor_mensal).toFixed(2)}/mês (${Number(p.max_operadores)} operadores)</option>
             `).join('')}
             <option value="trial">Trial - R$ 0,00/mês (7 dias)</option>
           </select>
@@ -1292,7 +1292,7 @@ document.addEventListener('DOMContentLoaded', function() {
     btnInvite.addEventListener('click', function() {
       if (podeConvidar()) {
         const selectUnidade = document.getElementById('inviteUnidade');
-        selectUnidade.innerHTML = minhasUnidades.map(u => `<option value="${u.id}">${u.nome}</option>`).join('');
+        selectUnidade.innerHTML = minhasUnidades.map(u => `<option value="${Utils.escapeHtml(u.id)}">${Utils.escapeHtml(u.nome)}</option>`).join('');
         atualizarCampoUnidadeConvite();
         document.getElementById('inviteModal').classList.add('open');
       } else {
