@@ -139,7 +139,7 @@ async function abrirListaUsuarios() {
     list.innerHTML = allUsers.map(user => {
       const roleLabel = Utils.getRoleLabel(user.tipo);
       const roleIcon = Utils.getRoleIcon(user.tipo);
-      const roleClass = user.tipo || '';
+      const roleClass = ['administrador', 'portaria', 'operador', 'validacoes'].includes(user.tipo) ? user.tipo : '';
 
       const isCurrentUser = user.id === currentUser?.id;
       const canManage = user.tipo !== 'administrador' && !isCurrentUser && (isAdministrador() || isPortaria());
@@ -147,11 +147,11 @@ async function abrirListaUsuarios() {
       return `
         <div class="user-item">
           <div>
-            <strong>${user.nome}</strong>
-            <span class="user-role ${roleClass}">${roleIcon} ${roleLabel}</span>
+            <strong>${Utils.escapeHtml(user.nome)}</strong>
+            <span class="user-role ${roleClass}">${roleIcon} ${Utils.escapeHtml(roleLabel)}</span>
             ${isCurrentUser ? ' <span style="font-size:10px;color:var(--text3);">(você)</span>' : ''}
-            <div style="font-size:11px;color:var(--text3);">${user.email}</div>
-            ${user.plano ? `<div style="font-size:10px;color:var(--text3);">📋 ${user.plano}</div>` : ''}
+            <div style="font-size:11px;color:var(--text3);">${Utils.escapeHtml(user.email)}</div>
+            ${user.plano ? `<div style="font-size:10px;color:var(--text3);">📋 ${Utils.escapeHtml(user.plano)}</div>` : ''}
           </div>
           <div class="user-actions">
             ${canManage ? `<button onclick="abrirEditarUsuario('${user.id}')" title="Editar">✏️</button>` : ''}
@@ -302,7 +302,7 @@ async function carregarPortarias() {
     const select = document.getElementById('filtroPortaria');
     select.innerHTML = '<option value="">Todas</option>';
     allPortarias.forEach(p => {
-      select.innerHTML += `<option value="${p.id}">${p.nome}</option>`;
+      select.innerHTML += `<option value="${Utils.escapeHtml(p.id)}">${Utils.escapeHtml(p.nome)}</option>`;
     });
   } catch (e) { console.log('Erro ao carregar portarias:', e); }
 }
@@ -432,7 +432,9 @@ async function cadastrar() {
       empresa: document.getElementById('f-empresa').value.trim(),
       whatsapp: document.getElementById('f-whats').value.replace(/\D/g,''),
       status: document.getElementById('f-status').value,
-      qr_validade: qrValidade
+      qr_validade: qrValidade,
+      portaria_id: getClienteId(),
+      unidade_id: getUnidadeAtivaId()
     };
     const { data, error } = await supa.from('motoristas').insert(novo).select().single();
     if (error) throw new Error(error.message);
@@ -518,7 +520,8 @@ function openDetail(id) {
   
   currentDriverId = id;
   
-  document.getElementById('detailAvatar').innerHTML = m.foto_url ? `<img class="detail-photo" src="${m.foto_url}">` : Utils.initials(m.nome);
+  const fotoUrl = Utils.safeImageUrl(m.foto_url);
+  document.getElementById('detailAvatar').innerHTML = fotoUrl ? `<img class="detail-photo" src="${fotoUrl}" alt="">` : Utils.escapeHtml(Utils.initials(m.nome));
   document.getElementById('detailNome').textContent = m.nome;
   document.getElementById('detailEmpresa').textContent = m.empresa || 'Sem empresa';
   
@@ -535,12 +538,12 @@ function openDetail(id) {
   }
   
   document.getElementById('detailRows').innerHTML = `
-    <div class="detail-row"><span>CPF</span><span>${m.cpf || '—'}</span></div>
-    <div class="detail-row"><span>CNH</span><span>${m.cnh || '—'}</span></div>
-    <div class="detail-row"><span>Placa</span><span>${m.placa || '—'}</span></div>
-    <div class="detail-row"><span>WhatsApp</span><span>${m.whatsapp ? Utils.formatPhone(m.whatsapp) : '—'}</span></div>
-    <div class="detail-row"><span>Status</span><span class="${m.status === 'autorizado' ? 'badge badge-green' : m.status === 'bloqueado' ? 'badge badge-red' : 'badge badge-amber'}">${m.status}</span></div>
-    <div class="detail-row"><span>Validade QR</span><span>${infoValidade}</span></div>
+    <div class="detail-row"><span>CPF</span><span>${Utils.escapeHtml(m.cpf || '—')}</span></div>
+    <div class="detail-row"><span>CNH</span><span>${Utils.escapeHtml(m.cnh || '—')}</span></div>
+    <div class="detail-row"><span>Placa</span><span>${Utils.escapeHtml(m.placa || '—')}</span></div>
+    <div class="detail-row"><span>WhatsApp</span><span>${Utils.escapeHtml(m.whatsapp ? Utils.formatPhone(m.whatsapp) : '—')}</span></div>
+    <div class="detail-row"><span>Status</span><span class="${m.status === 'autorizado' ? 'badge badge-green' : m.status === 'bloqueado' ? 'badge badge-red' : 'badge badge-amber'}">${Utils.escapeHtml(m.status)}</span></div>
+    <div class="detail-row"><span>Validade QR</span><span>${Utils.escapeHtml(infoValidade)}</span></div>
     <div class="detail-row"><span>Cadastrado em</span><span>${new Date(m.criado_em).toLocaleDateString('pt-BR')}</span></div>
   `;
   document.getElementById('detailModal').classList.add('open');
@@ -574,7 +577,8 @@ function openEditModal(id) {
   
   const preview = document.getElementById('e-fotoPreview');
   if (m.foto_url) {
-    preview.innerHTML = `<img src="${m.foto_url}">`;
+    const fotoUrl = Utils.safeImageUrl(m.foto_url);
+    preview.innerHTML = fotoUrl ? `<img src="${fotoUrl}" alt="">` : '';
   } else {
     preview.innerHTML = `<svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
   }

@@ -9,7 +9,7 @@ const APP_VERSION = '3.2.0';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('/controle-acesso/sw.js', { scope: '/controle-acesso/' })
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then(r => setInterval(() => r.update(), 60000))
       .catch(err => console.log('SW error:', err));
   });
@@ -160,6 +160,16 @@ const Utils = {
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
   },
+  safeImageUrl: (url) => {
+    if (!url) return '';
+    try {
+      const parsed = new URL(String(url), window.location.origin);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'blob:') {
+        return Utils.escapeHtml(parsed.href);
+      }
+    } catch (_) {}
+    return '';
+  },
   debounce: (fn, delay = 300) => {
     let timer;
     return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); };
@@ -276,79 +286,6 @@ function initSupabase() {
     return true;
   } catch (e) {
     console.error('❌ Erro ao conectar ao Supabase:', e);
-    return false;
-  }
-}
-
-// ============================================================
-// CRIAÇÃO DO USUÁRIO ADMINISTRADOR
-// ============================================================
-async function criarUsuarioAdministrador() {
-  try {
-    console.log('👑 Verificando usuário administrador...');
-    
-    const { data: loginData, error: loginError } = await supa.auth.signInWithPassword({
-      email: 'portariapro@proton.me',
-      password: 'Admin@2024'
-    });
-
-    if (!loginError && loginData?.user) {
-      console.log('✅ Usuário administrador já existe e está logado');
-      return true;
-    }
-
-    console.log('👑 Criando usuário administrador...');
-    const { data: authData, error: authError } = await supa.auth.signUp({
-      email: 'portariapro@proton.me',
-      password: 'Admin@2024',
-      options: {
-        data: {
-          nome: 'Administrador',
-          tipo: 'administrador'
-        }
-      }
-    });
-
-    if (authError) {
-      if (authError.message.includes('already registered')) {
-        console.log('⚠️ Usuário já registrado');
-        const { data: retryLogin, error: retryError } = await supa.auth.signInWithPassword({
-          email: 'portariapro@proton.me',
-          password: 'Admin@2024'
-        });
-        if (!retryError && retryLogin?.user) {
-          console.log('✅ Login com administrador bem sucedido!');
-          return true;
-        }
-        return true;
-      }
-      throw new Error(authError.message);
-    }
-
-    if (!authData || !authData.user) {
-      throw new Error('Falha ao criar usuário administrador');
-    }
-
-    try {
-      await supa.from('portarias').insert({
-        id: authData.user.id,
-        nome: 'Sistema Administrador',
-        email: 'portariapro@proton.me',
-        tipo: 'administrador',
-        plano: 'enterprise',
-        codigo: 'ADMIN_' + Math.random().toString(36).substring(2, 8).toUpperCase()
-      });
-    } catch (e) {
-      console.log('⚠️ Erro ao criar portaria administrador:', e.message);
-    }
-
-    console.log('✅ Usuário administrador criado com sucesso!');
-    console.log('📧 Email: portariapro@proton.me');
-    console.log('🔑 Senha: Admin@2024');
-    return true;
-
-  } catch (e) {
-    console.error('❌ Erro ao criar usuário administrador:', e);
     return false;
   }
 }
@@ -795,8 +732,8 @@ function closeResetModal(e) {
 }
 
 function getPortaria() {
-  try { return JSON.parse(localStorage.getItem('portaria_atual') || 'null'); } 
-  catch(e) { return null; }
+  // Permissões nunca devem ser derivadas de dados editáveis do localStorage.
+  return currentUser && currentPortaria ? currentPortaria : null;
 }
 
 // ============================================================
@@ -988,25 +925,8 @@ async function fazerLoginAuth() {
     if (portariaError) throw new Error('Erro ao buscar portaria');
 
     if (!portaria) {
-      const userData = currentUser.user_metadata || {};
-      const { error: insertError } = await supa
-        .from('portarias')
-        .insert({
-          id: currentUser.id,
-          nome: userData.nome || 'Portaria',
-          email: email,
-          tipo: userData.tipo || 'portaria',
-          plano: 'basico'
-        });
-      
-      if (!insertError) {
-        const { data: newPortaria } = await supa
-          .from('portarias')
-          .select('*')
-          .eq('id', currentUser.id)
-          .single();
-        portaria = newPortaria;
-      }
+      await supa.auth.signOut();
+      throw new Error('Perfil de acesso não encontrado. Solicite um novo convite ao administrador.');
     }
 
     const bloqueado = await verificarBloqueioAssinatura(portaria);
@@ -1206,17 +1126,9 @@ async function verificarSessao() {
 
     if (portariaError) {
       console.error('❌ Erro ao buscar portaria:', portariaError);
-      const userData = session.user.user_metadata || {};
-      localStorage.setItem('portaria_atual', JSON.stringify({
-        id: session.user.id,
-        nome: userData.nome || 'Portaria',
-        tipo: userData.tipo || 'portaria',
-        email: session.user.email,
-        plano: 'basico'
-      }));
-      currentPortaria = { id: session.user.id, nome: userData.nome || 'Portaria', tipo: userData.tipo || 'portaria', plano: 'basico' };
-      await iniciarApp();
-      return true;
+      await supa.auth.signOut();
+      localStorage.removeItem('portaria_atual');
+      return false;
     }
 
     if (portaria) {
@@ -1245,18 +1157,12 @@ async function verificarSessao() {
       return true;
     }
 
-    console.warn('⚠️ Sessão ativa mas sem portaria');
-    const userData = session.user.user_metadata || {};
-    localStorage.setItem('portaria_atual', JSON.stringify({
-      id: session.user.id,
-      nome: userData.nome || 'Portaria',
-      tipo: userData.tipo || 'portaria',
-      email: session.user.email,
-      plano: 'basico'
-    }));
-    currentPortaria = { id: session.user.id, nome: userData.nome || 'Portaria', tipo: userData.tipo || 'portaria', plano: 'basico' };
-    await iniciarApp();
-    return true;
+    console.warn('⚠️ Sessão ativa mas sem perfil de acesso');
+    await supa.auth.signOut();
+    localStorage.removeItem('portaria_atual');
+    currentUser = null;
+    currentPortaria = null;
+    return false;
 
   } catch (e) {
     console.error('❌ Erro ao verificar sessão:', e);
@@ -1359,10 +1265,20 @@ function getUnidadeAtivaId() {
   return unidadeAtivaId;
 }
 
+function getClienteId() {
+  const p = getPortaria();
+  if (!p || p.tipo === 'administrador') return null;
+  return p.portaria_id || p.id;
+}
+
 function filtrarPorUnidade(query) {
+  const clienteId = getClienteId();
   const uid = getUnidadeAtivaId();
+  if (!isAdministrador() && clienteId) {
+    query = query.eq('portaria_id', clienteId);
+  }
   if (!isAdministrador() && uid) {
-    return query.eq('unidade_id', uid);
+    query = query.eq('unidade_id', uid);
   }
   return query;
 }
@@ -1377,7 +1293,10 @@ async function carregarUnidades() {
   }
 
   try {
-    const { data, error } = await supa.from('unidades').select('*').order('nome');
+    const clienteId = getClienteId();
+    let query = supa.from('unidades').select('*').order('nome');
+    if (clienteId) query = query.eq('cliente_id', clienteId);
+    const { data, error } = await query;
     if (error) throw error;
     minhasUnidades = data || [];
   } catch (e) {
@@ -1420,7 +1339,7 @@ function atualizarUnidadeBar() {
     bar.style.display = 'flex';
     label.style.display = 'none';
     select.style.display = 'inline-block';
-    select.innerHTML = minhasUnidades.map(u => `<option value="${u.id}" ${u.id === unidadeAtivaId ? 'selected' : ''}>${u.nome}</option>`).join('');
+    select.innerHTML = minhasUnidades.map(u => `<option value="${Utils.escapeHtml(u.id)}" ${u.id === unidadeAtivaId ? 'selected' : ''}>${Utils.escapeHtml(u.nome)}</option>`).join('');
   } else {
     const unidade = minhasUnidades.find(u => u.id === unidadeAtivaId);
     bar.style.display = 'flex';
@@ -1481,7 +1400,7 @@ function renderUnidadesList() {
   }
   list.innerHTML = unidadesModalLista.map(u => `
     <div class="user-item">
-      <div><strong>${u.nome}</strong></div>
+      <div><strong>${Utils.escapeHtml(u.nome)}</strong></div>
       <div class="user-actions">
         <button class="danger" onclick="removerUnidade('${u.id}')" title="Remover">🗑️</button>
       </div>
