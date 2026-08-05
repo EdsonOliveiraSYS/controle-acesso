@@ -202,3 +202,5 @@ GitHub: [github.com/EdsonOliveiraSYS](https://github.com/EdsonOliveiraSYS)
 Controle de acesso • Monitoramento • Inteligência
 
 </div>
+
+Este projeto possui licença proprietária. Uso comercial requer autorização — veja [LICENSE](./LICENSE).
