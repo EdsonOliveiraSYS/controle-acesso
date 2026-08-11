@@ -559,56 +559,16 @@ async function processarConvite() {
       return;
     }
 
-    let invite = null;
-    let erroTabela = false;
-    
-    try {
-      const { data, error } = await supa
-        .from('convites')
-        .select('*')
-        .eq('codigo', codigo)
-        .eq('status', 'pendente')
-        .maybeSingle();
-      
-      if (error) {
-        if (error.message.includes('relation "convites" does not exist')) {
-          console.warn('⚠️ Tabela convites não existe');
-          erroTabela = true;
-        } else {
-          throw error;
-        }
-      } else {
-        invite = data;
-      }
-    } catch (e) {
-      if (e.message.includes('relation "convites" does not exist')) {
-        erroTabela = true;
-      } else {
-        throw e;
-      }
-    }
+    const { data: invites, error: inviteError } = await supa.rpc('get_pending_invite', {
+      p_codigo: codigo
+    });
 
-    if (erroTabela) {
-      showToast('⚠️ Sistema de convites não configurado.', 5000);
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-      return;
-    }
+    if (inviteError) throw inviteError;
+    const invite = Array.isArray(invites) ? invites[0] : invites;
 
     if (!invite) {
       console.log('❌ Convite não encontrado ou já usado');
       showToast('❌ Convite inválido ou expirado', 4000);
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-      return;
-    }
-
-    if (new Date(invite.expira_em) < new Date()) {
-      console.log('❌ Convite expirado');
-      await supa.from('convites').update({ status: 'expirado' }).eq('codigo', codigo);
-      showToast('❌ Convite expirado', 4000);
       if (window.history && window.history.replaceState) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
@@ -627,7 +587,8 @@ async function processarConvite() {
       portaria_id: invite.portaria_id,
       role: invite.role,
       nome: invite.nome,
-      email: invite.email
+      email: invite.email,
+      unidade_id: invite.unidade_id || null
     };
 
     mostrarCadastro();
@@ -739,6 +700,22 @@ function getPortaria() {
 // ============================================================
 // CADASTRO DE USUÁRIO
 // ============================================================
+async function reivindicarConviteDoUsuario(user) {
+  const codigoConvite = user?.user_metadata?.invite_code;
+  if (!codigoConvite) return false;
+
+  const { error } = await supa.rpc('claim_invite', {
+    p_codigo: codigoConvite
+  });
+
+  if (error) {
+    console.error('❌ Erro ao vincular convite:', error);
+    throw new Error('Não foi possível vincular seu convite. Solicite um novo convite ao administrador.');
+  }
+
+  return true;
+}
+
 async function fazerCadastro() {
   const convite = conviteAtual;
   
@@ -775,14 +752,17 @@ async function fazerCadastro() {
 
   try {
     if (convite) {
+      const redirectUrl = window.location.origin + window.location.pathname;
       const { data: authData, error: authError } = await supa.auth.signUp({
         email: convite.email,
         password: password,
         options: {
           data: {
             nome: convite.nome,
-            tipo: convite.role
-          }
+            tipo: convite.role,
+            invite_code: convite.codigo
+          },
+          emailRedirectTo: redirectUrl
         }
       });
 
@@ -790,27 +770,23 @@ async function fazerCadastro() {
 
       if (!authData || !authData.user) throw new Error('Falha ao criar usuário');
 
-      await supa.from('portarias').insert({
-        id: authData.user.id,
-        nome: convite.nome,
-        email: convite.email,
-        tipo: convite.role,
-        portaria_id: convite.portaria_id,
-        unidade_id: convite.unidade_id || null,
-        plano: 'basico'
-      });
+      if (authData.session) {
+        await reivindicarConviteDoUsuario(authData.user);
+        await supa.auth.signOut();
+        showToast('✅ Cadastro realizado! Faça login para continuar.', 4000);
+      } else {
+        showToast('📧 Cadastro realizado! Confirme seu e-mail antes de entrar.', 6000);
+      }
 
-      await supa.from('convites').update({ 
-        status: 'usado',
-        usado_em: new Date().toISOString()
-      }).eq('codigo', convite.codigo);
-
-      showToast('✅ Cadastro realizado com sucesso!', 3000);
       conviteAtual = null;
       if (window.history && window.history.replaceState) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
       mostrarLogin();
+      document.getElementById('loginEmail').value = convite.email;
+      document.getElementById('loginError').textContent = authData.session
+        ? ''
+        : 'Confirme seu e-mail pelo link enviado antes de fazer login.';
       return;
     }
 
@@ -907,6 +883,9 @@ async function fazerLoginAuth() {
     });
     
     if (error) {
+      if (error.code === 'email_not_confirmed' || error.message?.includes('Email not confirmed')) {
+        throw new Error('E-mail ainda não confirmado. Abra o link enviado para sua caixa de entrada e tente novamente.');
+      }
       throw error;
     }
 
@@ -915,6 +894,8 @@ async function fazerLoginAuth() {
     currentUser = data.user;
 
     console.log('✅ Sessão criada para:', currentUser.email);
+
+    await reivindicarConviteDoUsuario(currentUser);
 
     let { data: portaria, error: portariaError } = await supa
       .from('portarias')
@@ -1117,6 +1098,8 @@ async function verificarSessao() {
         return false;
       }
     }
+
+    await reivindicarConviteDoUsuario(session.user);
 
     const { data: portaria, error: portariaError } = await supa
       .from('portarias')
